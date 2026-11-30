@@ -20,7 +20,7 @@ A Discord music bot.
 
 ## Quick Start
 
-1. **Start the bot**: Run `./start.sh` or `python jukebox.py`
+1. **Start the bot**: Install Python 3.14, uv, FFmpeg and Opus. Install [Deno](https://docs.deno.com/runtime/getting_started/installation/) for YouTube. Set `TOKEN` in `.env` and run `./start.sh` (or `uv run --locked python jukebox.py`).
 2. **Join a voice channel** in Discord
 3. **Type `/play`** and Discord will show the command with auto-complete
 4. **Enter a song name or URL** 
@@ -66,7 +66,6 @@ All commands use Discord's modern slash command system (`/`):
 The bot supports any source that yt-dlp can handle, including:
 - YouTube
 - SoundCloud
-- Spotify (requires additional setup)
 - Bandcamp
 - And many more
 
@@ -99,7 +98,7 @@ __Bot__:
 ## Notes
 
 - The bot will automatically join your voice channel when you use the `/play` command
-- Configurable plylist item limit (default 50)
+- Configurable playlist item limit (default 50)
 - The bot requires ffmpeg to be installed on the system
 - The bot requires the Opus codec library (libopus) to be installed on the host for voice playback
 
@@ -111,6 +110,9 @@ The Discord Jukebox bot is automatically built and published to GitHub Container
 
 **Image URL:** `ghcr.io/4piu/discord-jukebox`
 
+- `:latest` tracks the stable release. Use an explicit version such as `:v0.2.1` to pin it.
+- `:git` tracks the latest successful build of the Git `main` branch. It can contain unreleased changes and never advances `:latest`. To opt in with Compose, set `JUKEBOX_IMAGE_TAG=git` in `.env` and run `docker compose pull && docker compose up -d`.
+
 ## Quick Start with Docker
 
 ### Option 1: Docker Run
@@ -120,6 +122,7 @@ docker run -d \
   --restart unless-stopped \
   -e TOKEN=your_discord_bot_token_here \
   -e PLAYLIST_LIMIT=50 \
+  -v jukebox-data:/app/data \
   ghcr.io/4piu/discord-jukebox:latest
 ```
 
@@ -130,6 +133,7 @@ docker run -d \
   --restart unless-stopped \
   -e TOKEN=your_discord_bot_token_here \
   -e PLAYLIST_LIMIT=50 \
+  -v jukebox-data:/app/data \
   -e COOKIES_FILE=/app/cookies.txt \
   -v /path/to/your/cookies.txt:/app/cookies.txt:ro \
   ghcr.io/4piu/discord-jukebox:latest
@@ -144,13 +148,7 @@ docker run -d \
    # Optional: For authentication with cookies
    # COOKIES_FILE=/path/to/your/cookies.txt
    ```
-3. **If using cookies**: Uncomment and modify the volume mount in `docker-compose.yml`:
-   ```yaml
-   volumes:
-     - ./temp:/tmp
-     - ./cookies.txt:/app/cookies.txt:ro  # Mount your cookies file
-   ```
-   Then set `COOKIES_FILE=/app/cookies.txt` in your `.env` file
+3. **If using cookies**, uncomment the cookie mount in `docker-compose.yml` and set `COOKIES_FILE=/app/cookies.txt` in `.env`. Keep the existing `jukebox-data` volume mount.
 4. Start the container:
    ```bash
    docker compose up -d
@@ -172,7 +170,7 @@ docker run -d \
 | `CONTROL_BUTTONS` | Playback control buttons (⏮️ ⏯️ ⏭️ / 🔁 🔂 ↪️) on now-playing cards; set to `false` for plain cards | true | No |
 | `AUTO_LEAVE_SECONDS` | Leave voice after being alone (no other members) for this many seconds; `0` disables auto-leave | 300 | No |
 | `AUTO_PAUSE` | Pause playback while alone in the voice channel and resume when someone rejoins; a manual `/pause` is left alone | true | No |
-| `STATE_FILE` | Path to the JSON snapshot used to restore each guild's queue, loop/notify mode, and volume after a restart | state.json | No |
+| `STATE_FILE` | Path to the JSON snapshot used to restore each guild's queue, loop/notify mode, and volume after a restart | `state.json` locally, `/app/data/state.json` in Docker | No |
 | `AUDIO_BUFFER_SECONDS` | PCM audio retained ahead of Discord playback to absorb short media/network stalls; `0` disables it | 3 | No |
 | `AUDIO_BUFFER_STARTUP_SECONDS` | PCM to collect before playback begins; capped by `AUDIO_BUFFER_SECONDS` | 1 | No |
 
@@ -180,13 +178,27 @@ docker run -d \
 
 - **Multi-platform**: Built for both `linux/amd64` and `linux/arm64`
 - **Security**: Runs as non-root user (uid: 1001)
-- **Dependencies**: Includes FFmpeg for audio processing
-- **Health checks**: Built-in container health monitoring
+- **Dependencies**: Includes FFmpeg, Opus and Deno. The locked yt-dlp installation includes its YouTube JavaScript solver.
 - **Resource efficient**: Optimized image size with slim Python base
 
 ## Updating
 
-To update to the latest version:
+Compose and the examples above use the `jukebox-data` volume for queue state. Keep it when replacing the container; `docker compose down -v` deletes it.
+
+**Upgrading from v0.2.0:** If you want to retain an existing queue or settings, stop the old container and copy out the old state **before removing or recreating it**. The old default was `/app/state.json`; use your configured path if you changed it. With the new Compose file and its default `STATE_FILE`, import that snapshot once:
+
+```bash
+docker stop discord-jukebox
+docker cp discord-jukebox:/app/state.json ./jukebox-state-backup.json
+docker compose pull
+docker compose run --rm --no-deps -T --entrypoint sh jukebox \
+  -c 'cat > /app/data/state.json' < ./jukebox-state-backup.json
+docker compose up -d
+```
+
+Skip the import if the old container has no state file. Remove any old single-file mount and old `STATE_FILE` override when adopting the new defaults. If you use a bind mount instead of the named volume, mount a directory writable by UID 1001. Keep the backup until you've verified the upgrade.
+
+For subsequent updates:
 
 ```bash
 # Using docker compose
