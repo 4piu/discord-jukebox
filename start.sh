@@ -24,10 +24,9 @@ if ! command -v ffmpeg &> /dev/null; then
     echo "Make sure ffmpeg is installed for audio processing"
 fi
 
-# Check if yt-dlp is available
-if ! command -v yt-dlp &> /dev/null; then
-    echo "Warning: yt-dlp not found in PATH"
-    echo "Make sure yt-dlp is installed for video/audio downloading"
+# The yt-dlp Python package is installed by uv; YouTube also needs Deno.
+if ! command -v deno &> /dev/null; then
+    echo "Warning: Deno not found in PATH; YouTube playback may not work"
 fi
 
 # Check if Opus is available (required for voice playback on macOS)
@@ -38,9 +37,5 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
     fi
 fi
 
-# Sync dependencies and run the bot
-echo "Syncing dependencies..."
-uv sync --locked
-
-echo "Starting bot..."
-uv run python jukebox.py
+# Sync the locked dependencies and run the bot.
+exec uv run --locked python jukebox.py

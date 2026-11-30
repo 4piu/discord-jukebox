@@ -1,0 +1,51 @@
+name: Verify Docker image
+
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: Build (enforces the lockfile)
+        run: docker build --platform "${{ matrix.platform }}" -t jukebox-ci .
+      - name: Check image dependencies and state across container recreation
+        shell: bash
+        run: |
+          docker run --rm jukebox-ci sh -ec '
+            ffmpeg -version
+            deno --version
+            python -c "import ctypes, davey, nacl, yt_dlp_ejs; ctypes.CDLL(\"libopus.so.0\")"
+          '
+          # Deliberately give the default smoke test a bogus application state path.
+          # That path must not be touched when no explicit test path was requested.
+          docker run --rm -i -e STATE_FILE=/not-a-test-path/state.json \
+            jukebox-ci python - < tests/smoke.py
+          docker volume create jukebox-ci-state
+          trap 'docker volume rm jukebox-ci-state' EXIT
+          test_state=/app/data/ci-state.json
+          docker run --rm -i -v jukebox-ci-state:/app/data \
+            jukebox-ci python - --test-state-file "$test_state" < tests/smoke.py
+          docker run --rm -i -v jukebox-ci-state:/app/data \
+            jukebox-ci python - --test-state-file "$test_state" --restore < tests/smoke.py

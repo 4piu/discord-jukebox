@@ -1,8 +1,6 @@
-version: '3.8'
-
 services:
   jukebox:
-    image: ghcr.io/4piu/discord-jukebox:latest
+    image: ghcr.io/4piu/discord-jukebox:${JUKEBOX_IMAGE_TAG:-latest}
     container_name: discord-jukebox
     restart: unless-stopped
     environment:
@@ -20,28 +18,15 @@ services:
       - AUTO_PAUSE=${AUTO_PAUSE:-true}
       - AUDIO_BUFFER_SECONDS=${AUDIO_BUFFER_SECONDS:-3}
       - AUDIO_BUFFER_STARTUP_SECONDS=${AUDIO_BUFFER_STARTUP_SECONDS:-1}
-      - STATE_FILE=${STATE_FILE:-state.json}
+      - STATE_FILE=${STATE_FILE:-/app/data/state.json}
     volumes:
       # Optional: Mount a directory for temporary audio files if needed
       - ./temp:/tmp
-      # Optional: Persist the queue/loop/notify/volume snapshot across
-      # container recreation (docker compose pull && up), not just an
-      # in-place restart. Without this mount, state.json still exists but
-      # only inside the container's writable layer, so it's lost whenever
-      # the container is recreated. Uncomment to enable; the host file must
-      # exist and be writable by uid 1001 (the container's non-root user)
-      # before the first run:
-      #   touch ./state.json && chmod 666 ./state.json
-      # - ./state.json:/app/state.json
+      # Mount a directory so the bot can atomically replace its state file.
+      - jukebox-data:/app/data
       # Optional: Mount cookie file for yt-dlp authentication
       # Uncomment and modify the path below if you want to use cookies
-      # - ./cookies.txt:/app/cookies.txt
-    # If COOKIES_FILE is set, you can mount it like this:
-    # - ${COOKIES_FILE}:/app/cookies.txt
-    # Uncomment the following lines if you need to expose any ports
-    # ports:
-    #   - "8080:8080"
-    
+      # - ./cookies.txt:/app/cookies.txt:ro
     # Resource limits (adjust as needed)
     deploy:
       resources:
@@ -52,8 +37,5 @@ services:
           memory: 256M
           cpus: '0.25'
 
-# If you want to use a .env file for environment variables
-# Create a .env file in the same directory with:
-# DISCORD_TOKEN=your_discord_bot_token_here
-# PLAYLIST_LIMIT=50
-# COOKIES_FILE=/path/to/your/cookies.txt
+volumes:
+  jukebox-data:
