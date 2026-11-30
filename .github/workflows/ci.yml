@@ -38,7 +38,14 @@ jobs:
             deno --version
             python -c "import ctypes, davey, nacl, yt_dlp_ejs; ctypes.CDLL(\"libopus.so.0\")"
           '
+          # Deliberately give the default smoke test a bogus application state path.
+          # That path must not be touched when no explicit test path was requested.
+          docker run --rm -i -e STATE_FILE=/not-a-test-path/state.json \
+            jukebox-ci python - < tests/smoke.py
           docker volume create jukebox-ci-state
           trap 'docker volume rm jukebox-ci-state' EXIT
-          docker run --rm -i -v jukebox-ci-state:/app/data jukebox-ci python - < tests/smoke.py
-          docker run --rm -i -v jukebox-ci-state:/app/data jukebox-ci python - restore < tests/smoke.py
+          test_state=/app/data/ci-state.json
+          docker run --rm -i -v jukebox-ci-state:/app/data \
+            jukebox-ci python - --test-state-file "$test_state" < tests/smoke.py
+          docker run --rm -i -v jukebox-ci-state:/app/data \
+            jukebox-ci python - --test-state-file "$test_state" --restore < tests/smoke.py
