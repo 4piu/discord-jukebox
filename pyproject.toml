@@ -1,6 +1,6 @@
 [project]
 name = "jukebox"
-version = "0.2.1"
+version = "0.2.2"
 description = "A Discord bot for playing audio"
 authors = [
     {name = "4piu",email = "16668056+4piu@users.noreply.github.com"}
