@@ -1,4 +1,4 @@
-FROM denoland/deno:bin-2.9.8 AS deno
+FROM denoland/deno:bin-2.9.9 AS deno
 
 # Build stage - Install dependencies with uv
 FROM python:3.14-slim AS builder
